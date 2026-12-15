@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medicine Reminders</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f7fb;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+        }
+
+        h2 {
+            color: #263b50;
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-top: 15px;
+        }
+
+        select, input {
+            width: 100%;
+            padding: 12px;
+            margin-top: 8px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 12px 18px;
+            background: #287b9e;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+
+        table {
+            width: 100%;
+            margin-top: 30px;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #eef2f6;
+        }
+
+        a {
+            display: block;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <h2>⏰ Medicine Reminders</h2>
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <label>Select Medicine</label>
+        <select name="medicine_id" required>
+            <option value="">Choose Medicine</option>
+            {% for medicine in medicines %}
+            <option value="{{ medicine[0] }}">
+                {{ medicine[1] }} - {{ medicine[2] }}
+            </option>
+            {% endfor %}
+        </select>
+
+        <label>Reminder Time</label>
+        <input type="time" name="reminder_time" required step="60">
+
+        <button type="submit">Save Reminder</button>
+    </form>
+
+    <h2 style="margin-top:35px;">My Reminders</h2>
+
+    <table>
+        <tr>
+            <th>ID</th>
+            <th>Medicine</th>
+            <th>Dosage</th>
+            <th>Time</th>
+            <th>Action</th>
+            <th>Status</th>
+        </tr>
+
+        {% for reminder in reminders %}
+        <tr>
+            <td>{{ reminder[0] }}</td>
+            <td>{{ reminder[1] }}</td>
+            <td>{{ reminder[2] }}</td>
+            <td>{{ reminder[3] }}</td>
+
+            <td>
+                <form method="POST" action="/delete_reminder/{{ reminder[0] }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" style="background:#d9534f;">
+                        Delete
+                    </button>
+                </form>
+            </td>
+
+            <td>
+                <form method="POST" action="/mark_medicine/{{ reminder[0] }}/Taken">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" style="background:green;">
+                        Taken
+                    </button>
+                </form>
+
+                <form method="POST" action="/mark_medicine/{{ reminder[0] }}/Missed">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" style="background:red;">
+                        Missed
+                    </button>
+                </form>
+            </td>
+        </tr>
+
+        {% else %}
+        <tr>
+            <td colspan="6">No reminders added yet.</td>
+        </tr>
+        {% endfor %}
+
+    </table>
+
+    <a href="/">← Back to Dashboard</a>
+
+</div>
+</body>
+</html>

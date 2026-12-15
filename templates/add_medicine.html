@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Medicine</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f7fb;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 500px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+            color: #263b50;
+        }
+
+        label {
+            display: block;
+            margin-top: 15px;
+        }
+
+        input {
+            width: 100%;
+            padding: 11px;
+            margin-top: 7px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+
+        button {
+            margin-top: 22px;
+            padding: 12px;
+            width: 100%;
+            background: #287b9e;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        a {
+            display: block;
+            margin-top: 18px;
+            color: #287b9e;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>💊 Add New Medicine</h2>
+
+    <form method="POST">
+       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"> 
+
+        <label>Medicine Name</label>
+        <input type="text" name="name" required>
+
+        <label>Dosage</label>
+        <input type="text" name="dosage" required>
+
+        <label>Frequency</label>
+        <input type="text" name="frequency" required>
+
+        <label>Start Date</label>
+        <input type="date" name="start_date" required>
+
+        <label>End Date</label>
+        <input type="date" name="end_date">
+
+        <label>Stock</label>
+        <input type="number" name="stock" min="0" value="0" required>
+
+        <button type="submit">Save Medicine</button>
+
+    </form>
+
+    <a href="/">← Back to Dashboard</a>
+
+</div>
+
+</body>
+</html>
