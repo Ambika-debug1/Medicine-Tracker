@@ -2,43 +2,51 @@ Smart Medicine Tracker
 
 Project Description
 
-Smart Medicine Tracker is a Python-based desktop application that helps users manage medicines and their reminders.
+Smart Medicine Tracker is a Python-based web application that helps users manage their medicines, schedule reminders, and maintain medicine-taking history.
 
 Features
 
-1. Add Medicine
-2. View Medicines
-3. Search Medicine
-4. Update Medicine
-5. Delete Medicine
-6. Add Medicine Reminders
-7. Automatic Reminder Popups
-8. Mark Medicine as Taken or Missed
-9. View Medicine History
+1. User Registration and Login
+2. Add Medicine
+3. View Medicines
+4. Medicine Reminders
+5. Mark Medicine as Taken or Missed
+6. View Medicine History
+7. Delete Medicine
+8. User-specific Medicine Management
+9. Online Access Through Web Browser
 
 Technologies Used
 
 - Python
-- Tkinter
-- SQLite
-- VS Code
+- Flask
+- PostgreSQL
+- Neon Database
+- HTML
+- CSS
+- Gunicorn
+- Render
+- Git and GitHub
 
 Requirements
 
 - Python 3
-- Tkinter
-- SQLite3
+- Flask
+- PostgreSQL
+- psycopg
+- Required packages listed in requirements.txt
 
-How to Run
+Live Application
 
-1. Extract the downloaded ZIP folder.
-2. Open the project folder in VS Code.
-3. Open the terminal.
-4. Run the following command:
+https://medicine-tracker-53ud.onrender.com
 
-python3 dashboard.py
+GitHub Repository
 
-5. The Smart Medicine Tracker application will open.
+https://github.com/Ambika-debug1/Medicine-Tracker
+
+Deployment
+
+The application is deployed using Render, with Neon PostgreSQL as its database.
 
 Developer
 
