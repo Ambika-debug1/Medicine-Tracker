@@ -1,255 +1,226 @@
-import sqlite3
-from pathlib import Path
-
-# --------------------------------
-# 1. Database Configuration
-# --------------------------------
-
-BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "medicine_v2.db"
+import os
+import psycopg
 
 
 # --------------------------------
-# 2. Database Connection
+# 1. Database Connection
 # --------------------------------
 
 def get_connection():
-    conn = sqlite3.connect(DB_PATH)
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    database_url = os.environ.get("DATABASE_URL")
+
+    if not database_url:
+        raise RuntimeError("DATABASE_URL environment variable is missing")
+
+    return psycopg.connect(database_url)
 
 
 # --------------------------------
-# 3. Create Database Tables
+# 2. Create Database Tables
 # --------------------------------
 
 def create_tables():
 
     conn = get_connection()
-    cursor = conn.cursor()
 
-    # Medicines Table
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS medicines (
-        medicine_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        medicine_name TEXT NOT NULL,
-        dosage TEXT NOT NULL,
-        frequency TEXT NOT NULL,
-        start_date TEXT NOT NULL,
-        end_date TEXT,
-        stock INTEGER DEFAULT 0 CHECK(stock >= 0)
-    )
-    """)
+    try:
+        with conn.cursor() as cursor:
 
-    # Medicine Schedule Table
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS medicine_schedule (
-        schedule_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        medicine_id INTEGER NOT NULL,
-        reminder_time TEXT NOT NULL,
-        FOREIGN KEY (medicine_id)
-        REFERENCES medicines(medicine_id)
-        ON DELETE CASCADE
-    )
-    """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    username TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL
+                )
+            """)
 
-    # Medicine History Table
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS medicine_history (
-        history_id INTEGER PRIMARY KEY AUTOINCREMENT,
-        medicine_id INTEGER NOT NULL,
-        schedule_id INTEGER,
-        scheduled_time TEXT NOT NULL,
-        status TEXT NOT NULL,
-        taken_at TEXT,
-        CHECK(status IN ('Taken', 'Missed', 'Pending')),
-        FOREIGN KEY (medicine_id)
-        REFERENCES medicines(medicine_id)
-        ON DELETE CASCADE
-    )
-    """)
-    # Check whether schedule_id column exists
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medicines (
+                    medicine_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    medicine_name TEXT NOT NULL,
+                    dosage TEXT NOT NULL,
+                    frequency TEXT NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT,
+                    stock INTEGER DEFAULT 0 CHECK(stock >= 0),
+                    user_id INTEGER REFERENCES users(user_id)
+                        ON DELETE CASCADE
+                )
+            """)
 
-    cursor.execute("PRAGMA table_info(medicine_history)")
-    columns = [column[1] for column in cursor.fetchall()]
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medicine_schedule (
+                    schedule_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    medicine_id INTEGER NOT NULL REFERENCES medicines(medicine_id)
+                        ON DELETE CASCADE,
+                    reminder_time TEXT NOT NULL
+                )
+            """)
 
-    if "schedule_id" not in columns:
-        cursor.execute("""
-            ALTER TABLE medicine_history
-            ADD COLUMN schedule_id INTEGER
-        """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS medicine_history (
+                    history_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    medicine_id INTEGER NOT NULL REFERENCES medicines(medicine_id)
+                        ON DELETE CASCADE,
+                    schedule_id INTEGER REFERENCES medicine_schedule(schedule_id)
+                        ON DELETE SET NULL,
+                    scheduled_time TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('Taken', 'Missed', 'Pending')),
+                    taken_at TEXT
+                )
+            """)
 
-    # Prevent duplicate history for the same reminder and date
+            cursor.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS unique_reminder_history
+                ON medicine_history(schedule_id, scheduled_time)
+                WHERE schedule_id IS NOT NULL
+            """)
 
-    cursor.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS
-        unique_reminder_history
-        ON medicine_history(schedule_id, scheduled_time)
-        WHERE schedule_id IS NOT NULL
-    """)
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            user_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL,
-            email TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL
-        )
-    """)
-    # Add user_id to medicines table
-    cursor.execute("PRAGMA table_info(medicines)")
-    columns = [column[1] for column in cursor.fetchall()]
+        conn.commit()
+        print("All database tables created successfully!")
 
-    if "user_id" not in columns:
-        cursor.execute("""
-            ALTER TABLE medicines
-            ADD COLUMN user_id INTEGER REFERENCES users(user_id)
-        """)
+    except Exception:
+        conn.rollback()
+        raise
 
-    # Link existing medicines to the first registered user
-    cursor.execute("SELECT user_id FROM users ORDER BY user_id LIMIT 1")
-    first_user = cursor.fetchone()
-
-    if first_user:
-        cursor.execute("""
-            UPDATE medicines
-            SET user_id = ?
-            WHERE user_id IS NULL
-        """, (first_user[0],))
-    conn.commit()
-    conn.close()
-
-    print("All database tables created successfully!")
+    finally:
+        conn.close()
 
 
 # --------------------------------
-# 4. Add Medicine
+# 3. Add Medicine
 # --------------------------------
 
 def add_medicine(name, dosage, frequency, start_date,
-                 end_date=None, stock=0,user_id=None):
+                 end_date=None, stock=0, user_id=None):
 
     conn = get_connection()
-    cursor = conn.cursor()
 
-    cursor.execute("""
-    INSERT INTO medicines
-    (medicine_name, dosage, frequency, start_date, end_date, stock,user_id)
-    VALUES (?, ?, ?, ?, ?, ?,?)
-    """, (name, dosage, frequency, start_date, end_date, stock,user_id))
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                INSERT INTO medicines
+                (medicine_name, dosage, frequency, start_date,
+                 end_date, stock, user_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                RETURNING medicine_id
+            """, (name, dosage, frequency, start_date,
+                  end_date, stock, user_id))
 
-    conn.commit()
+            medicine_id = cursor.fetchone()[0]
 
-    medicine_id = cursor.lastrowid
+        conn.commit()
+        return medicine_id
 
-    conn.close()
-
-    return medicine_id
+    finally:
+        conn.close()
 
 
 # --------------------------------
-# 5. View All Medicines
+# 4. View All Medicines
 # --------------------------------
 
 def get_all_medicines(user_id):
 
     conn = get_connection()
-    cursor = conn.cursor()
 
-    cursor.execute("""
-    SELECT * FROM medicines
-                   WHERE user_id=?
-    ORDER BY medicine_id DESC
-    """,(user_id,))
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT * FROM medicines
+                WHERE user_id = %s
+                ORDER BY medicine_id DESC
+            """, (user_id,))
 
-    records = cursor.fetchall()
+            return cursor.fetchall()
 
-    conn.close()
-
-    return records
+    finally:
+        conn.close()
 
 
 # --------------------------------
-# 6. Search Medicine
+# 5. Search Medicine
 # --------------------------------
 
-def search_medicine(name,user_id):
+def search_medicine(name, user_id):
 
     conn = get_connection()
-    cursor = conn.cursor()
 
-    cursor.execute("""
-    SELECT * FROM medicines
-    WHERE medicine_name LIKE ? AND user_id = ?
-    """, ('%' + name + '%',user_id))
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT * FROM medicines
+                WHERE medicine_name ILIKE %s
+                AND user_id = %s
+            """, ('%' + name + '%', user_id))
 
-    records = cursor.fetchall()
+            return cursor.fetchall()
 
-    conn.close()
-
-    return records
+    finally:
+        conn.close()
 
 
 # --------------------------------
-# 7. Update Medicine
+# 6. Update Medicine
 # --------------------------------
 
 def update_medicine(medicine_id, name, dosage,
-                    frequency, start_date, end_date, stock,user_id):
+                    frequency, start_date, end_date, stock, user_id):
 
     conn = get_connection()
-    cursor = conn.cursor()
 
-    cursor.execute("""
-    UPDATE medicines
-    SET medicine_name = ?,
-        dosage = ?,
-        frequency = ?,
-        start_date = ?,
-        end_date = ?,
-        stock = ?
-    WHERE medicine_id = ? AND user_id=?
-    """, (name, dosage, frequency, start_date,
-          end_date, stock, medicine_id,user_id))
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                UPDATE medicines
+                SET medicine_name = %s,
+                    dosage = %s,
+                    frequency = %s,
+                    start_date = %s,
+                    end_date = %s,
+                    stock = %s
+                WHERE medicine_id = %s AND user_id = %s
+            """, (name, dosage, frequency, start_date,
+                  end_date, stock, medicine_id, user_id))
 
-    conn.commit()
+            updated_rows = cursor.rowcount
 
-    updated_rows = cursor.rowcount
+        conn.commit()
+        return updated_rows
 
-    conn.close()
-
-    return updated_rows
+    finally:
+        conn.close()
 
 
 # --------------------------------
-# 8. Delete Medicine
+# 7. Delete Medicine
 # --------------------------------
 
-def delete_medicine(medicine_id,user_id):
+def delete_medicine(medicine_id, user_id):
 
     conn = get_connection()
-    cursor = conn.cursor()
 
-    cursor.execute("""
-    DELETE FROM medicines
-    WHERE medicine_id = ? AND user_id = ?
-    """, (medicine_id,user_id))
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                DELETE FROM medicines
+                WHERE medicine_id = %s AND user_id = %s
+            """, (medicine_id, user_id))
 
-    conn.commit()
+            deleted_rows = cursor.rowcount
 
-    deleted_rows = cursor.rowcount
+        conn.commit()
+        return deleted_rows
 
-    conn.close()
-
-    return deleted_rows
+    finally:
+        conn.close()
 
 
 # --------------------------------
-# 9. Main Execution
+# 8. Main Execution
 # --------------------------------
 
 if __name__ == "__main__":
-
     create_tables()
-
-    print("Database connected successfully!")
     print("Medicine Tracker database is ready!")

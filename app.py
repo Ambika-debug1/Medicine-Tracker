@@ -17,7 +17,7 @@ app = Flask(__name__)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=False
+    SESSION_COOKIE_SECURE=True
 )
 app.secret_key = os.environ.get("SECRET_KEY","dev-secret-key-change-later")
 csrf=CSRFProtect(app)
@@ -42,7 +42,7 @@ def signup():
         cursor = conn.cursor()
 
         cursor.execute(
-            "SELECT user_id FROM users WHERE email = ?",
+            "SELECT user_id FROM users WHERE email = %s",
             (email,)
         )
 
@@ -57,7 +57,7 @@ def signup():
 
         cursor.execute("""
             INSERT INTO users (username, email, password_hash)
-            VALUES (?, ?, ?)
+            VALUES (%s, %s, %s)
         """, (username, email, password_hash))
 
         conn.commit()
@@ -79,7 +79,7 @@ def login():
         cursor = conn.cursor()
 
         cursor.execute(
-            "SELECT user_id, username, password_hash FROM users WHERE email = ?",
+            "SELECT user_id, username, password_hash FROM users WHERE email = %s",
             (email,)
         )
 
@@ -112,23 +112,23 @@ def home():
         FROM medicine_schedule 
         WHERE medicine_id IN(
             SELECT medicine_id 
-                   FROM medicines WHERE user_id=?)
+                   FROM medicines WHERE user_id=%s)
     """,(session["user_id"],))
     total_reminders = cursor.fetchone()[0]
 
     cursor.execute("""
         SELECT COUNT(*) FROM medicine_history
-        WHERE scheduled_time LIKE ?
+        WHERE scheduled_time LIKE %s
         AND status = 'Taken'
-        AND medicine_id IN(SELECT medicine_id FROM medicines WHERE user_id=?)
+        AND medicine_id IN(SELECT medicine_id FROM medicines WHERE user_id=%s)
     """, (today_date + "%",session["user_id"]))
     taken_count = cursor.fetchone()[0]
 
     cursor.execute("""
         SELECT COUNT(*) FROM medicine_history
-        WHERE scheduled_time LIKE ?
+        WHERE scheduled_time LIKE %s
         AND status = 'Missed'
-                   AND medicine_id IN(SELECT medicine_id FROM medicines WHERE user_id=?)
+                   AND medicine_id IN(SELECT medicine_id FROM medicines WHERE user_id=%s)
     """, (today_date + "%",session["user_id"]))
     missed_count = cursor.fetchone()[0]
 
@@ -236,7 +236,7 @@ def reminders():
 
         cursor.execute("""
             SELECT medicine_id FROM medicines
-            WHERE medicine_id = ? AND user_id = ?
+            WHERE medicine_id = %s AND user_id = %s
         """, (medicine_id, user_id))
 
         if cursor.fetchone() is None:
@@ -246,7 +246,7 @@ def reminders():
         cursor.execute("""
             INSERT INTO medicine_schedule
             (medicine_id, reminder_time)
-            VALUES (?, ?)
+            VALUES (%s, %s)
         """, (medicine_id, reminder_time))
 
         conn.commit()
@@ -265,7 +265,7 @@ def reminders():
         FROM medicine_schedule
         INNER JOIN medicines
         ON medicine_schedule.medicine_id = medicines.medicine_id
-        WHERE medicines.user_id = ?
+        WHERE medicines.user_id = %s
         ORDER BY medicine_schedule.reminder_time
     """, (user_id,))
 
@@ -283,9 +283,9 @@ def delete_reminder(schedule_id):
     conn = database.get_connection()
     cursor = conn.cursor()
 
-    cursor.execute("""DELETE FROM medicine_schedule WHERE schedule_id = ?
+    cursor.execute("""DELETE FROM medicine_schedule WHERE schedule_id = %s
         AND medicine_id IN( 
-        SELECT medicine_id FROM medicines WHERE user_id=?
+        SELECT medicine_id FROM medicines WHERE user_id=%s
         )""",
         (schedule_id,session["user_id"])
     )
@@ -305,7 +305,7 @@ def medicine_history():
         FROM medicine_history
                    WHERE medicine_id IN(
                    SELECT medicine_id FROM medicines
-                   WHERE user_id=?)
+                   WHERE user_id=%s)
         ORDER BY scheduled_time DESC
     """,(session["user_id"],))
 
@@ -328,8 +328,8 @@ def mark_medicine(schedule_id, status):
     FROM medicine_schedule
     INNER JOIN medicines
     ON medicine_schedule.medicine_id = medicines.medicine_id
-    WHERE medicine_schedule.schedule_id = ?
-    AND medicines.user_id = ?
+    WHERE medicine_schedule.schedule_id = %s
+    AND medicines.user_id = %s
 """, (schedule_id, session["user_id"]))
     
     reminder = cursor.fetchone()
@@ -343,9 +343,14 @@ def mark_medicine(schedule_id, status):
     taken_at = datetime.now().isoformat() if status == "Taken" else None
 
     cursor.execute("""
-        INSERT OR IGNORE INTO medicine_history
-        (medicine_id, schedule_id, scheduled_time, status, taken_at)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO medicine_history
+        (medicine_id, schedule_id, scheduled_time,
+                    status, taken_at)
+        VALUES (%s, %s, %s, %s, %s)
+        ON CONFLICT (schedule_id,
+     scheduled_time)
+        WHERE schedule_id IS NOT NULL
+        DO NOTHING
     """, (medicine_id, schedule_id, scheduled_time, status, taken_at))
 
     conn.commit()
